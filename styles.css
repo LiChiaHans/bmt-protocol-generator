@@ -837,6 +837,32 @@ body {
   accent-color: var(--teal);
 }
 
+/* Gray-boxed Supportive Med Sub-sections (Anti-emetics, G-CSF, Other Meds) */
+.med-subbox {
+  margin-bottom: 12px;
+  padding: 12px;
+  background: var(--surface-alt);
+  border-radius: 8px;
+  border: 1px solid var(--border-light);
+}
+.med-subbox-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin: 0 0 8px 0;
+  letter-spacing: 0.02em;
+}
+.abatacept-info {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--info-bg);
+  border: 1px solid var(--info-border);
+  color: var(--info-text);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 /* Live A4 Document Preview */
 .preview-toolbar {
   background: #1e293b;

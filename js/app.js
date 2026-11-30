@@ -120,6 +120,18 @@
       if (gMcgInp) gMcgInp.value = calc.gcsfMcg;
       if (gFlInp) gFlInp.value = calc.gcsfFluid;
     }
+    const abHint = $('abataceptHint');
+    if (abHint && calc.abataceptCalc) {
+      const ab = calc.abataceptCalc;
+      const isAutoAb = state.meds.abataceptAuto !== false;
+      abHint.textContent = isAutoAb
+        ? `自動（成人 10 mg/kg，取 250 mg 倍數，上限 1000 mg）：${ab.dose} mg（${ab.vials} 支）`
+        : `手動：${ab.dose} mg（${ab.vials} 支，成人建議 10 mg/kg 取 250 mg 倍數 = ${ab.autoDose} mg）`;
+    }
+    const abDoseInp = $('abataceptDoseInput');
+    if (state.meds.abataceptAuto !== false && abDoseInp && calc.abataceptCalc) {
+      abDoseInp.value = calc.abataceptCalc.dose;
+    }
   }
 
   function updateAboBadge(calc) {
@@ -1012,6 +1024,18 @@
         box.querySelector('.drug-controls').style.display = chk.checked ? 'flex' : 'none';
         box.querySelector('.calc-pill').style.display = chk.checked ? 'inline-block' : 'none';
 
+        // Sync pre-transplant chemoStartD / chemoEndD automatically when conditioning drugs change
+        const syncChemoDaysFromDrugs = () => {
+          const autoRange = window.BMTCalc.computeAutoChemoRange(state);
+          if (!autoRange) return;
+          state.chemoStartD = autoRange.startD;
+          state.chemoEndD = autoRange.endD;
+          const sEl = document.querySelector('[data-field-m="chemoStartD"]');
+          const eEl = document.querySelector('[data-field-m="chemoEndD"]');
+          if (sEl) sEl.value = String(autoRange.startD);
+          if (eEl) eEl.value = String(autoRange.endD);
+        };
+
         // Reverse sync GVHD prophylaxis dropdown whenever GVHD drugs change
         if (['ratg', 'ptcy', 'csa', 'tacrolimus', 'mmf', 'mtx'].includes(key) && state.mode !== 'auto') {
           const derived = window.BMTCalc.deriveGvhdProphylaxis(state);
@@ -1019,6 +1043,8 @@
             state.gvhdProphylaxis = derived;
             renderClinicalInfo();
           }
+        } else {
+          syncChemoDaysFromDrugs();
         }
         updateDynamicViews();
       });
@@ -1029,6 +1055,19 @@
       el.addEventListener('input', () => {
         const [k, sub] = el.dataset.drug.split('.');
         state.drugs[k][sub] = el.dataset.num ? Number(el.value) : el.value;
+        // Auto-update pre-transplant chemoStartD / chemoEndD when conditioning drug days change
+        if (['startD', 'endD', 'day', 'day1', 'day2', 'extraDay'].includes(sub) &&
+            !['ratg', 'ptcy', 'csa', 'tacrolimus', 'mmf', 'mtx', 'rituximab', 'brentuximab'].includes(k)) {
+          const autoRange = window.BMTCalc.computeAutoChemoRange(state);
+          if (autoRange) {
+            state.chemoStartD = autoRange.startD;
+            state.chemoEndD = autoRange.endD;
+            const sEl = document.querySelector('[data-field-m="chemoStartD"]');
+            const eEl = document.querySelector('[data-field-m="chemoEndD"]');
+            if (sEl) sEl.value = String(autoRange.startD);
+            if (eEl) eEl.value = String(autoRange.endD);
+          }
+        }
         // Handle TBI scheme switching (台大總院 vs 癌醫 MAC 2Gy×6d: D-8~D-4, D-1)
         if (k === 'tbi' && sub === 'preset') {
           if (el.value === 'ntucc') {
@@ -1217,6 +1256,7 @@
         <label class="check-pill"><input type="checkbox" data-med="folicAcid" ${M.folicAcid?'checked':''}> Folic acid 1# QD (since D+1)</label>
         <label class="check-pill"><input type="checkbox" data-med="gcsf" ${M.gcsf?'checked':''}> G-CSF (Filgrastim 5 ug/kg)</label>
         ${!isAuto ? `<label class="check-pill"><input type="checkbox" data-med="letermovir" ${M.letermovir?'checked':''}> Letermovir (CMV 預防)</label>` : ''}
+        ${!isAuto ? `<label class="check-pill"><input type="checkbox" data-med="abatacept" ${M.abatacept?'checked':''}> Abatacept (自費 aGVHD 預防)</label>` : ''}
         <label class="check-pill"><input type="checkbox" data-med="urso" ${M.urso?'checked':''}> Ursodiol (Urso 2# BID)</label>
         <label class="check-pill"><input type="checkbox" data-med="esomeprazole" ${M.esomeprazole?'checked':''}> Esomeprazole 1# QDAC</label>
         <label class="check-pill"><input type="checkbox" data-med="glutamine" ${M.glutamine?'checked':''}> IV Alanyl Glutamine (自費)</label>
@@ -1224,68 +1264,107 @@
         ${state.mode === 'ptcy' ? `<label class="check-pill"><input type="checkbox" data-med="bmOnAdmission" ${M.bmOnAdmission?'checked':''}> 轉入移植室日做 BM</label>` : ''}
       </div>
 
-      <div class="form-grid-2" style="margin-bottom:12px; padding:12px; background:#f8fafc; border-radius:8px; border:1px solid #e2e8f0;">
-        <div class="field">
-          <label><span class="lbl-main">化療起日</span><span class="lbl-sub">(計算止吐／預防藥)</span></label>
-          <select data-field-m="chemoStartD" data-num="1">${dayOptions(-9, -2, state.chemoStartD)}</select>
-        </div>
-        <div class="field">
-          <label><span class="lbl-main">化療迄日</span><span class="lbl-sub">(計算 Kytril／Aloxi)</span></label>
-          <select data-field-m="chemoEndD" data-num="1">${dayOptions(-7, -1, state.chemoEndD)}</select>
-        </div>
-        <div class="field">
-          <label><span class="lbl-main">Aprepitant 劑型</span><span class="lbl-sub">(Emend)</span></label>
-          <select data-ae="emendMode">
-            <option value="PO" ${AE.emendMode==='PO'?'selected':''}>PO（前3天 125-80-80 健保 → 續 125 自費）</option>
-            <option value="IV" ${AE.emendMode==='IV'?'selected':''}>IV（150mg Q3D：第1天、第4天、PTCy 第1天）</option>
-          </select>
-        </div>
-        <div class="field">
-          <label><span class="lbl-main">5-HT3 止吐藥</span></label>
-          <select data-ae="serotoninAgent">
-            <option value="Kytril" ${AE.serotoninAgent==='Kytril'?'selected':''}>Granisetron (Kytril) QD</option>
-            <option value="Aloxi" ${AE.serotoninAgent==='Aloxi'?'selected':''}>Palonosetron (Aloxi) QOD</option>
-          </select>
+      <div class="med-subbox">
+        <div class="med-subbox-title">化療起迄日與止吐藥設定（已依移植前化療天數自動帶入，可手動調整）</div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label><span class="lbl-main">化療起日</span><span class="lbl-sub">(計算止吐／預防藥)</span></label>
+            <select data-field-m="chemoStartD" data-num="1">${dayOptions(-8, -2, state.chemoStartD)}</select>
+          </div>
+          <div class="field">
+            <label><span class="lbl-main">化療迄日</span><span class="lbl-sub">(計算 Kytril／Aloxi)</span></label>
+            <select data-field-m="chemoEndD" data-num="1">${dayOptions(-7, -1, state.chemoEndD)}</select>
+          </div>
+          <div class="field">
+            <label><span class="lbl-main">Aprepitant 劑型</span><span class="lbl-sub">(Emend)</span></label>
+            <select data-ae="emendMode">
+              <option value="PO" ${AE.emendMode==='PO'?'selected':''}>PO（前3天 125-80-80 健保 → 續 125 自費）</option>
+              <option value="IV" ${AE.emendMode==='IV'?'selected':''}>IV（150mg Q3D：第1天、第4天、PTCy 第1天）</option>
+            </select>
+          </div>
+          <div class="field">
+            <label><span class="lbl-main">5-HT3 止吐藥</span></label>
+            <select data-ae="serotoninAgent">
+              <option value="Kytril" ${AE.serotoninAgent==='Kytril'?'selected':''}>Granisetron (Kytril) QD</option>
+              <option value="Aloxi" ${AE.serotoninAgent==='Aloxi'?'selected':''}>Palonosetron (Aloxi) QOD</option>
+            </select>
+          </div>
         </div>
       </div>
 
-      <div class="form-grid" style="margin-bottom:12px;">
-        <div class="field">
-          <label><span class="lbl-main">G-CSF 起始日</span></label>
-          <select data-med-val="gcsfStartD" data-num="1">${dayOptions(1, 7, M.gcsfStartD)}</select>
-        </div>
-        <div class="field">
-          <label><span class="lbl-main">G-CSF 頻率</span></label>
-          <select data-med-val="gcsfFreq">
-            <option value="QN" ${(!M.gcsfFreq || M.gcsfFreq==='QN')?'selected':''}>QN</option>
-            <option value="QD" ${M.gcsfFreq==='QD'?'selected':''}>QD</option>
-          </select>
-        </div>
-        <div class="field">
-          <label>
-            <span class="lbl-main">
-              <span>G-CSF 劑量</span>
-              <span class="lbl-inline-chk"><input type="checkbox" data-med="gcsfAuto" ${M.gcsfAuto?'checked':''}> 自動</span>
-            </span>
-            <span class="lbl-sub">(mcg，300/75 組合)</span>
-          </label>
-          <input type="number" step="75" id="gcsfMcgInput" data-med-val="gcsfMcg" data-num="1" value="${M.gcsfMcg}" ${M.gcsfAuto?'disabled':''}>
-          <small id="gcsfComboHint" style="font-size:11px;color:#475569;"></small>
-        </div>
-        <div class="field">
-          <label><span class="lbl-main">G-CSF 稀釋 N/S</span><span class="lbl-sub">(ml，預設=劑量÷15)</span></label>
-          <input type="number" step="5" id="gcsfFluidInput" data-med-val="gcsfFluid" data-num="1" value="${M.gcsfFluid || 20}" ${M.gcsfAuto?'disabled':''}>
-        </div>
-        ${!isAuto ? `
+      <div class="med-subbox">
+        <div class="med-subbox-title">G-CSF 設定</div>
+        <div class="form-grid">
           <div class="field">
-            <label><span class="lbl-main">Letermovir 劑量</span></label>
-            <select data-med-val="letermovirDose">
-              <option value="1# QD since D+1" ${M.letermovirDose==='1# QD since D+1'?'selected':''}>1# (240mg) QD since D+1（併用CsA）</option>
-              <option value="2# QD since D+5" ${M.letermovirDose==='2# QD since D+5'?'selected':''}>2# (480mg) QD since D+5（Tacrolimus/無CsA）</option>
+            <label><span class="lbl-main">G-CSF 起始日</span></label>
+            <select data-med-val="gcsfStartD" data-num="1">${dayOptions(1, 7, M.gcsfStartD)}</select>
+          </div>
+          <div class="field">
+            <label><span class="lbl-main">G-CSF 頻率</span></label>
+            <select data-med-val="gcsfFreq">
+              <option value="QN" ${(!M.gcsfFreq || M.gcsfFreq==='QN')?'selected':''}>QN</option>
+              <option value="QD" ${M.gcsfFreq==='QD'?'selected':''}>QD</option>
             </select>
+          </div>
+          <div class="field">
+            <label>
+              <span class="lbl-main">
+                <span>G-CSF 劑量</span>
+                <span class="lbl-inline-chk"><input type="checkbox" data-med="gcsfAuto" ${M.gcsfAuto?'checked':''}> 自動</span>
+              </span>
+              <span class="lbl-sub">(mcg，300/75 組合)</span>
+            </label>
+            <input type="number" step="75" id="gcsfMcgInput" data-med-val="gcsfMcg" data-num="1" value="${M.gcsfMcg}" ${M.gcsfAuto?'disabled':''}>
+            <small id="gcsfComboHint" style="font-size:11px;color:var(--text-muted);"></small>
+          </div>
+          <div class="field">
+            <label><span class="lbl-main">G-CSF 稀釋 N/S</span><span class="lbl-sub">(ml，預設=劑量÷15)</span></label>
+            <input type="number" step="5" id="gcsfFluidInput" data-med-val="gcsfFluid" data-num="1" value="${M.gcsfFluid || 20}" ${M.gcsfAuto?'disabled':''}>
+          </div>
+        </div>
+      </div>
+
+      ${!isAuto ? `
+      <div class="med-subbox">
+        <div class="med-subbox-title">其他用藥設定（Abatacept、Letermovir）</div>
+        ${(!M.letermovir && !M.abatacept) ? `
+          <div style="font-size:12px; color:var(--text-muted);">尚未勾選 Letermovir 或 Abatacept（請於上方勾選啟用後顯示設定）。</div>
+        ` : ''}
+        ${M.letermovir ? `
+          <div class="form-grid-2">
+            <div class="field">
+              <label><span class="lbl-main">Letermovir 劑量</span></label>
+              <select data-med-val="letermovirDose">
+                <option value="1# QD since D+1" ${M.letermovirDose==='1# QD since D+1'?'selected':''}>1# (240mg) QD since D+1（併用CsA）</option>
+                <option value="2# QD since D+5" ${M.letermovirDose==='2# QD since D+5'?'selected':''}>2# (480mg) QD since D+5（Tacrolimus/無CsA）</option>
+              </select>
+            </div>
+          </div>
+        ` : ''}
+        ${M.abatacept ? `
+          <div class="form-grid-2" style="${M.letermovir ? 'margin-top:10px;' : ''}">
+            <div class="field">
+              <label>
+                <span class="lbl-main">
+                  <span>Abatacept 劑量</span>
+                  <span class="lbl-inline-chk"><input type="checkbox" data-med="abataceptAuto" ${M.abataceptAuto !== false ? 'checked' : ''}> 自動</span>
+                </span>
+                <span class="lbl-sub">(mg，250 mg/vial，預設成人 10 mg/kg 上限 1000 mg)</span>
+              </label>
+              <input type="number" step="250" id="abataceptDoseInput" data-med-val="abataceptDose" data-num="1" value="${escHtml(M.abataceptDose || 500)}" ${M.abataceptAuto !== false ? 'disabled' : ''}>
+              <small id="abataceptHint" style="font-size:11px;color:var(--text-muted);"></small>
+            </div>
+            <div class="field">
+              <label><span class="lbl-main">Abatacept 稀釋液</span><span class="lbl-sub">(預設 N/S 100 ml，IF 60 min)</span></label>
+              <input type="text" data-med-val="abataceptDiluent" value="${escHtml(M.abataceptDiluent || 'N/S 100 ml')}" placeholder="N/S 100 ml">
+            </div>
+          </div>
+          <div class="abatacept-info">
+            <strong>Abatacept (aGVHD 預防) 給藥與監測：</strong>給藥日為 <strong>D-1、D+5、D+14、D+28</strong>（IF 60 min）；ABA2 標準骨幹為併用 <strong>CNI（最晚 D-2 開始，維持至 ≥D+100）+ MTX</strong>（適用 8/8 或 7/8 MUD）；請依院內流程監測 <strong>CMV / EBV 病毒量</strong>。
           </div>
         ` : ''}
       </div>
+      ` : ''}
 
       <div class="field full">
         <label><span>Other order</span><span class="lbl-sub">(自備藥、門診慢性用藥、B 肝抗病毒藥、臨床試驗藥，每行一項)</span></label>
@@ -1297,7 +1376,7 @@
     c.querySelectorAll('[data-med]').forEach(chk => {
       chk.addEventListener('change', () => {
         state.meds[chk.dataset.med] = chk.checked;
-        if (chk.dataset.med === 'gcsfAuto') renderMeds();
+        if (['gcsfAuto', 'letermovir', 'abatacept', 'abataceptAuto'].includes(chk.dataset.med)) renderMeds();
         updateDynamicViews();
       });
     });
@@ -1771,6 +1850,7 @@
     state.donorRelation = 'auto';
     state.meds.feburicNote = '';
     state.meds.letermovirNote = '';
+    state.meds.abatacept = false;
     state.meds.otherOrders = '';
     state.customConditioningNotes = '';
     const impStatus = $('candidateImportStatus');

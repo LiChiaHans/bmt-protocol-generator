@@ -1264,6 +1264,35 @@ window.BMTCalc = (function () {
       const nhiTxt = letermovirNHI ? letermovirNHI.noteText : '';
       medOrders.push(`# [提醒] 病人 CMV-IgG (+)，請評估開立 Letermovir ${nhiTxt}`);
     }
+
+    // Abatacept (Orencia, 自費) — Adult default 10 mg/kg (250 mg/vial, rounded to nearest 250 mg, max 1000 mg)
+    const abBw = anthro.actualBW > 0 ? anthro.actualBW : bw;
+    const abAutoDose = abBw > 0 ? Math.min(1000, Math.max(250, mround(abBw * 10, 250))) : 500;
+    const abIsAuto = state.meds.abataceptAuto !== false;
+    const abDose = abIsAuto ? abAutoDose : (Number(state.meds.abataceptDose) || abAutoDose);
+    const abDiluent = (state.meds.abataceptDiluent || '').trim() || 'N/S 100 ml';
+    const abVials = abDose > 0 ? roundTo(abDose / 250, 1) : 0;
+    const abataceptCalc = { autoDose: abAutoDose, dose: abDose, vials: abVials, diluent: abDiluent, bwUsed: abBw };
+
+    if (mode !== 'auto' && state.meds.abatacept) {
+      medOrders.push(
+        `# Abatacept (Orencia, 自費) (10 mg/kg，250 mg/vial，上限 1000 mg) 取 ${abDose} mg in ${abDiluent} IF over 60 minutes on D-1 (${fmtMD(dayDate(-1))}), D+5 (${fmtMD(dayDate(5))}), D+14 (${fmtMD(dayDate(14))}), D+28 (${fmtMD(dayDate(28))}) (aGVHD預防，併用CNI+MTX；注意監測CMV與EBV病毒量)`
+      );
+      alerts.push({
+        level: 'info',
+        text: 'Abatacept (aGVHD 預防) 監測提醒：需搭配 CNI（最晚 D-2 開始，盡可能維持至 ≥D+100）+ MTX（D+1 15 mg/m²；D+3/6/11 10 mg/m²）；嚴重不良反應含 CMV 與 EBV 再活化，請定期監測病毒量。'
+      });
+      const cniStartD = (D.csa && D.csa.enabled)
+        ? Number(D.csa.startD)
+        : ((D.tacrolimus && D.tacrolimus.enabled) ? Number(D.tacrolimus.startD) : null);
+      const hasMtx = Boolean(D.mtx && D.mtx.enabled);
+      if ((cniStartD !== null && cniStartD > -2) || !hasMtx) {
+        alerts.push({
+          level: 'warn',
+          text: 'Abatacept 骨幹提醒：ABA2 核准方案為併用 CNI（最晚於 D-2 開始）+ MTX（不建議與其他免疫抑制劑併用），請確認目前 CNI 起始日與 MTX 設定。'
+        });
+      }
+    }
     if (hbvPositive && !hasHbvDrug) {
       medOrders.push('# [提醒] 病人為 Anti-HBc(+) 或 HBsAg(+)，請記得於 Other order 開立 HBV prophylaxis 用藥（如 Baraclude / Vemlidy）');
     }
@@ -1412,6 +1441,7 @@ window.BMTCalc = (function () {
       gcsfMcg,
       gcsfFluid,
       gcsfSuggest,
+      abataceptCalc,
       cd34Display: formatCd34Display(state.cd34Dose),
       cd34Pending: isCd34Pending(state.cd34Dose),
       medOrders,
@@ -1906,6 +1936,56 @@ window.BMTCalc = (function () {
     return { recipient, donor, hla, source: 'tsv' };
   }
 
+  // Compute pre-transplant conditioning chemotherapy day range (days < 0) for auto-filling chemoStartD / chemoEndD
+  function computeAutoChemoRange(state) {
+    const D = (state && state.drugs) || {};
+    const mode = state && state.mode;
+    const days = [];
+    const addRange = (s, e) => {
+      const a = Number(s), b = Number(e);
+      if (isNaN(a) || isNaN(b)) return;
+      for (let d = Math.min(a, b); d <= Math.max(a, b); d++) {
+        if (d < 0) days.push(d);
+      }
+    };
+    const addSingle = (v) => {
+      const n = Number(v);
+      if (!isNaN(n) && n < 0) days.push(n);
+    };
+
+    if (mode === 'allo') {
+      ['fludarabine', 'busulfan', 'thiotepa', 'cyclophosphamide', 'melphalan'].forEach(k => {
+        if (D[k] && D[k].enabled) addRange(D[k].startD, D[k].endD);
+      });
+      if (!days.length && D.tbi && D.tbi.enabled) {
+        addRange(D.tbi.startD, D.tbi.endD);
+        if (D.tbi.extraDay !== undefined && D.tbi.extraDay !== '' && D.tbi.extraDay !== null) addSingle(D.tbi.extraDay);
+      }
+    } else if (mode === 'ptcy') {
+      ['fludarabine', 'thiotepa', 'busulfan', 'preCy'].forEach(k => {
+        if (D[k] && D[k].enabled) addRange(D[k].startD, D[k].endD);
+      });
+      if (!days.length && D.tbi && D.tbi.enabled) {
+        addRange(D.tbi.startD, D.tbi.endD);
+        if (D.tbi.extraDay !== undefined && D.tbi.extraDay !== '' && D.tbi.extraDay !== null) addSingle(D.tbi.extraDay);
+      }
+    } else if (mode === 'auto') {
+      if (D.bcnu && D.bcnu.enabled) addSingle(D.bcnu.day);
+      ['bendamustine', 'etoposide', 'cytarabine', 'melphalan', 'busulfanAuto', 'thiotepaAuto'].forEach(k => {
+        if (D[k] && D[k].enabled) addRange(D[k].startD, D[k].endD);
+      });
+      if (D.gemcitabine && D.gemcitabine.enabled) {
+        addSingle(D.gemcitabine.day1);
+        addSingle(D.gemcitabine.day2);
+      }
+    }
+
+    if (!days.length) return null;
+    const minD = Math.max(-8, Math.min(...days));
+    const maxD = Math.min(-1, Math.max(...days));
+    return { startD: Math.min(minD, -2), endD: Math.max(maxD, -7) };
+  }
+
   return {
     mround,
     roundTo,
@@ -1926,6 +2006,7 @@ window.BMTCalc = (function () {
     suggestGcsf,
     formatCd34Display,
     deriveGvhdProphylaxis,
+    computeAutoChemoRange,
     computeProtocol,
     parseCandidateTable
   };
