@@ -118,14 +118,14 @@ window.BMTDocx = (function () {
       .replace(/'/g, '&apos;');
   }
 
-  const FONT_EN = 'Calibri';
-  const FONT_ZH = '微軟正黑體';
-  const SZ_SCHED = 20;         // 10 pt (conditioning schedule table)
+  const FONT_EN = 'Arial';
+  const FONT_ZH = 'Arial';
+  const SZ_SCHED = 20;         // 10 pt (conditioning schedule table & Page 3 height/BSA note)
   const SZ_BODY = 24;          // 12 pt
   const SZ_TITLE = 28;         // 14 pt (section headings)
   const SZ_MAIN_TITLE = 48;    // 24 pt (Page 1 main title)
   const LINE_EXACT_18PT = 360; // 18 pt exact line height (18 * 20 twips)
-  const LINE_MIN_16PT = 320;   // 16 pt minimum line height for Page 3 (16 * 20 twips)
+  const LINE_EXACT_16PT = 320; // 16 pt exact line height for Page 3 (16 * 20 twips)
   const LINE_1_15X = 276;      // 1.15x line spacing (1.15 * 240)
 
   function runXml(text, opts = {}) {
@@ -244,8 +244,8 @@ window.BMTDocx = (function () {
     const d = state.donor;
     const isAuto = state.mode === 'auto';
     const rows = [];
-    const cp = (txt, opts = {}) => pXml(txt, { sz: SZ_BODY, spaceBefore: 0, spaceAfter: 0, line: LINE_EXACT_18PT, ...opts });
-    const cpPos = (txt, opts = {}) => positiveBoldParagraph(txt, opts);
+    const cp = (txt, opts = {}) => pXml(txt, { sz: SZ_BODY, align: 'center', spaceBefore: 0, spaceAfter: 0, line: LINE_EXACT_18PT, ...opts });
+    const cpPos = (txt, opts = {}) => positiveBoldParagraph(txt, { align: 'center', ...opts });
 
     // Fixed column widths matching 2.5, 2.5, 3.4, 3.4, 3.4, 3.4 cm (1 cm = 1440/2.54 = 566.93 dxa)
     const W_LBL = 1417; // 2.5 cm
@@ -379,7 +379,7 @@ window.BMTDocx = (function () {
     const days = calc.scheduleDays;
     const labelW = 1900;
     const colW = Math.floor((10466 - labelW) / Math.max(1, days.length));
-    const cp = (txt, opts = {}) => pXml(txt, { sz: SZ_SCHED, align: 'center', spaceBefore: 0, spaceAfter: 0, line: LINE_MIN_16PT, lineRule: 'atLeast', ...opts });
+    const cp = (txt, opts = {}) => pXml(txt, { sz: SZ_SCHED, align: 'center', spaceBefore: 0, spaceAfter: 0, line: LINE_EXACT_16PT, lineRule: 'exact', ...opts });
     const sc = (content, opts = {}) => cellXml(content, { padV: 18, padH: 30, ...opts });
     const rows = [];
 
@@ -455,17 +455,18 @@ window.BMTDocx = (function () {
     body.push(pXml(calc.title, { sz: SZ_MAIN_TITLE, bold: true, align: 'center', color: '1774D3', line: LINE_1_15X, lineRule: 'auto', spaceBefore: 0, spaceAfter: 80 }));
     body.push(buildPatientTable(state, calc));
 
-    // Page 2: Section (1) General measurement order
-    body.push(pXml('(1) General measurement order', { sz: SZ_TITLE, bold: true, color: '1774D3', borderBottom: true, pageBreakBefore: true, spaceBefore: 0, spaceAfter: 80 }));
-    body.push(pXml('# Diagnosis:', { bold: true }));
+    // Page 2: Section (1) General measurement order (fixed 18pt exact line height)
+    const p2Line = { line: LINE_EXACT_18PT, lineRule: 'exact' };
+    body.push(pXml('(1) General measurement order', { ...p2Line, sz: SZ_TITLE, bold: true, color: '1774D3', borderBottom: true, pageBreakBefore: true, spaceBefore: 0, spaceAfter: 80 }));
+    body.push(pXml('# Diagnosis:', { ...p2Line, bold: true }));
     if (state.diagnosis && state.diagnosis.trim()) {
-      state.diagnosis.trim().split('\n').forEach(line => body.push(pXml(line, { bold: true, color: ROYAL_BLUE, spaceBefore: 10, spaceAfter: 20 })));
+      state.diagnosis.trim().split('\n').forEach(line => body.push(pXml(line, { ...p2Line, bold: true, color: ROYAL_BLUE, indentLeft: 360, spaceBefore: 10, spaceAfter: 20 })));
     }
-    body.push(pXml('# Comorbidity:', { bold: true, spaceBefore: 60 }));
+    body.push(pXml('# Comorbidity:', { ...p2Line, bold: true, spaceBefore: 60 }));
     if (state.comorbidity && state.comorbidity.trim()) {
-      state.comorbidity.trim().split('\n').forEach(line => body.push(pXml(line, { bold: true, color: ROYAL_BLUE, spaceBefore: 10, spaceAfter: 20 })));
+      state.comorbidity.trim().split('\n').forEach(line => body.push(pXml(line, { ...p2Line, bold: true, color: ROYAL_BLUE, indentLeft: 360, spaceBefore: 10, spaceAfter: 20 })));
     } else {
-      body.push(pXml('Nil', { bold: true, color: ROYAL_BLUE, spaceBefore: 10, spaceAfter: 20 }));
+      body.push(pXml('Nil', { ...p2Line, bold: true, color: ROYAL_BLUE, indentLeft: 360, spaceBefore: 10, spaceAfter: 20 }));
     }
     body.push(pXml([runXml('# Status: ', { bold: true }), runXml(state.status || '', { bold: true, color: ROYAL_BLUE })]));
     body.push(pXml([runXml('# Allergy: ', { bold: true }), runXml(state.allergy || 'Nil', { bold: true, color: ROYAL_BLUE })]));
@@ -507,8 +508,8 @@ window.BMTDocx = (function () {
       }
     });
 
-    // Page 3: Section (2) Conditioning regimen / Acute GVHD prophylaxis (minimum line height 16pt = 320 dxa)
-    const p3Line = { line: LINE_MIN_16PT, lineRule: 'atLeast' };
+    // Page 3: Section (2) Conditioning regimen / Acute GVHD prophylaxis (fixed 16pt exact line height)
+    const p3Line = { line: LINE_EXACT_16PT, lineRule: 'exact' };
     const sec2Title = state.mode === 'auto' ? '(2) Conditioning regimen' : '(2) Conditioning and Acute GVHD prophylaxis order';
     body.push(pXml(sec2Title, { ...p3Line, sz: SZ_TITLE, bold: true, color: '1774D3', borderBottom: true, pageBreakBefore: true, spaceBefore: 0, spaceAfter: 80 }));
     const a = calc.anthro;
@@ -516,12 +517,12 @@ window.BMTDocx = (function () {
       ? '(2012 ASCO建議藥物劑量以Actual BW/BSA計算；以下藥物劑量以 Actual BW 及 Actual BSA 計算)'
       : '(2012 ASCO建議藥物劑量以Actual BW/BSA計算；以下藥物劑量為 Adjusted BW 及 Adjusted BSA 計算)';
     body.push(pXml([
-      runXml(`# Height: ${a.height} cm, Actual BW: ${a.actualBW} kg, Actual BSA: ${a.actualBSA.toFixed(2)} m2, `),
-      runXml(`Adjusted BW: ${a.adjBW.toFixed(1)} kg`, { bold: true, color: PURE_RED }),
-      runXml(', '),
-      runXml(`Adjusted BSA: ${a.adjBSA.toFixed(2)} m2`, { bold: true, color: PURE_RED })
+      runXml(`# Height: ${a.height} cm, Actual BW: ${a.actualBW} kg, Actual BSA: ${a.actualBSA.toFixed(2)} m2, `, { sz: SZ_SCHED }),
+      runXml(`Adjusted BW: ${a.adjBW.toFixed(1)} kg`, { sz: SZ_SCHED, bold: true, color: PURE_RED }),
+      runXml(', ', { sz: SZ_SCHED }),
+      runXml(`Adjusted BSA: ${a.adjBSA.toFixed(2)} m2`, { sz: SZ_SCHED, bold: true, color: PURE_RED })
     ], p3Line));
-    body.push(pXml(basisNote, { ...p3Line, sz: SZ_BODY, color: '555555', spaceAfter: 80 }));
+    body.push(pXml(basisNote, { ...p3Line, sz: SZ_SCHED, color: '555555', spaceAfter: 80 }));
 
     // Schedule Table
     body.push(buildScheduleTable(calc));

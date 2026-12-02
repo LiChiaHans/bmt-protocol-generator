@@ -42,8 +42,22 @@
       <!-- Clinical Safety Alerts -->
       <div id="alertsBox" class="alerts-box"></div>
 
+      <!-- 4-Step Tab Bar + Expand/Collapse All Controls -->
+      <div class="step-nav-bar" id="stepNavBar">
+        <div class="step-nav-tabs">
+          <button class="step-nav-btn active" type="button" data-step-tab="1">1. Candidate 資料表</button>
+          <button class="step-nav-btn" type="button" data-step-tab="2">2. 體位與基本資訊</button>
+          <button class="step-nav-btn" type="button" data-step-tab="3">3. Conditioning / GVHD</button>
+          <button class="step-nav-btn" type="button" data-step-tab="4">4. 支持性與止吐藥</button>
+        </div>
+        <div class="step-nav-actions">
+          <button class="btn btn-outline btn-sm" id="btnExpandAllSteps" type="button">全部展開</button>
+          <button class="btn btn-outline btn-sm" id="btnCollapseAllSteps" type="button">全部收合</button>
+        </div>
+      </div>
+
       <!-- Step 1: Patient & Donor Editable Table -->
-      <div class="card" id="candidateCard">
+      <div class="card" id="candidateCard" data-step-card="1">
         <div class="card-header">
           <h2><span class="step-badge">1</span>病人與捐贈者 Candidate 資料表</h2>
           <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
@@ -51,6 +65,7 @@
             <button class="btn btn-primary btn-sm" id="btnUploadCandidate" type="button" title="上傳 Candidate Word 檔 (.docx / .html / .txt)，自動帶入基本資料、Diagnosis、Comorbidity、Status、表格與移植模式">📂 上傳 Candidate 檔</button>
             <input type="file" id="candidateFileInput" accept=".docx,.html,.htm,.txt,.md" style="display:none;">
             <button class="btn btn-outline btn-sm" id="btnPasteImport2" type="button">📋 貼上自動填入</button>
+            <button class="btn btn-ghost btn-sm card-collapse-btn" type="button" data-step-toggle="1">▾ 收合</button>
           </div>
         </div>
         <div class="card-body" style="padding:10px 12px; overflow-x:auto;">
@@ -67,15 +82,16 @@
       </div>
 
       <!-- Step 2: Anthropometrics & Clinical Info -->
-      <div class="card">
+      <div class="card is-collapsed" data-step-card="2">
         <div class="card-header">
           <h2><span class="step-badge">2</span>體位劑量計算與移植基本資訊</h2>
-          <div style="display:flex; align-items:center; gap:8px; font-size:12px;">
+          <div style="display:flex; align-items:center; gap:8px; font-size:12px; flex-wrap:wrap;">
             <label style="font-weight:700; color:#475569;">劑量計算基準：</label>
             <select id="dosingBasisSelect" style="border:1px solid #cbd5e1; border-radius:6px; padding:3px 8px; font-size:12px;">
               <option value="adjusted">Adjusted BW / BSA（預設，與表單一致）</option>
               <option value="actual">Actual BW / BSA（2012 ASCO）</option>
             </select>
+            <button class="btn btn-ghost btn-sm card-collapse-btn" type="button" data-step-toggle="2">▸ 展開</button>
           </div>
         </div>
         <div class="card-body">
@@ -85,10 +101,13 @@
       </div>
 
       <!-- Step 3: Conditioning & GVHD Prophylaxis -->
-      <div class="card">
+      <div class="card is-collapsed" data-step-card="3">
         <div class="card-header">
           <h2><span class="step-badge">3</span>Conditioning 與 GVHD 預防處方</h2>
-          <span style="font-size:12px; color:#64748b;">點選常見處方一鍵套用，或個別微調劑量與天數</span>
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <span style="font-size:12px; color:#64748b;">點選常見處方一鍵套用，或個別微調劑量與天數</span>
+            <button class="btn btn-ghost btn-sm card-collapse-btn" type="button" data-step-toggle="3">▸ 展開</button>
+          </div>
         </div>
         <div class="card-body">
           <div id="presetBar" class="preset-bar"></div>
@@ -110,9 +129,10 @@
       </div>
 
       <!-- Step 4: Supportive Meds & Anti-emetics -->
-      <div class="card">
+      <div class="card is-collapsed" data-step-card="4">
         <div class="card-header">
           <h2><span class="step-badge">4</span>支持性用藥、止吐與自備藥（Other Orders）</h2>
+          <button class="btn btn-ghost btn-sm card-collapse-btn" type="button" data-step-toggle="4">▸ 展開</button>
         </div>
         <div class="card-body">
           <div id="medsContainer"></div>

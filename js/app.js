@@ -188,9 +188,10 @@
       btn.addEventListener('click', () => {
         state.meds.letermovir = true;
         state.meds.letermovirAutoNote = true;
+        syncLetermovirDoseFromCni();
         renderMeds();
         updateDynamicViews();
-        showToast('已啟用 Letermovir 並自動帶入健保條件判讀');
+        showToast('已啟用 Letermovir 並自動依 CNI 設定劑量與健保判讀');
       });
     });
 
@@ -530,6 +531,19 @@
     return String(s || '').replace(/\s*\+\s*/g, ' + ').trim();
   }
 
+  // Auto-select Letermovir dose based on CNI: CsA -> 1# QD (240mg) since D+1; Tacrolimus -> 2# QD (480mg) since D+5
+  function syncLetermovirDoseFromCni() {
+    if (state.mode === 'auto' || !state.meds || !state.drugs) return;
+    const D = state.drugs;
+    if (D.csa && D.csa.enabled) {
+      state.meds.letermovirDose = '1# QD since D+1';
+    } else if (D.tacrolimus && D.tacrolimus.enabled) {
+      state.meds.letermovirDose = '2# QD since D+5';
+    }
+    const sel = document.querySelector('[data-med-val="letermovirDose"]');
+    if (sel && state.meds.letermovirDose) sel.value = state.meds.letermovirDose;
+  }
+
   function applyGvhdProphylaxisSelection(rawVal) {
     const val = normalizeGvhdName(rawVal);
     state.gvhdProphylaxis = val;
@@ -562,12 +576,14 @@
     if (D.mmf) D.mmf.enabled = wantMmf && !wantMtx;
     if (D.mtx) D.mtx.enabled = wantMtx && !wantMmf;
     state.gvhdProphylaxis = val;
+    syncLetermovirDoseFromCni();
 
     if (modeSwitched) {
       renderAll();
       showToast(`已切換至 ${state.mode === 'ptcy' ? 'Haplo-PTCy' : 'Allo-HSCT'} 並套用 ${val}`);
     } else {
       renderDrugList();
+      renderMeds();
       updateDynamicViews();
       showToast(`已自動套用 GVHD 預防組合：${val}`);
     }
@@ -691,6 +707,7 @@
           else state[k] = patch[k];
         });
         state.ivfOverrides = {};
+        syncLetermovirDoseFromCni();
         renderClinicalInfo();
         renderDrugList();
         renderMeds();
@@ -1043,6 +1060,9 @@
             state.gvhdProphylaxis = derived;
             renderClinicalInfo();
           }
+          if (key === 'csa' || key === 'tacrolimus') {
+            syncLetermovirDoseFromCni();
+          }
         } else {
           syncChemoDaysFromDrugs();
         }
@@ -1376,6 +1396,9 @@
     c.querySelectorAll('[data-med]').forEach(chk => {
       chk.addEventListener('change', () => {
         state.meds[chk.dataset.med] = chk.checked;
+        if (chk.dataset.med === 'letermovir' && chk.checked) {
+          syncLetermovirDoseFromCni();
+        }
         if (['gcsfAuto', 'letermovir', 'abatacept', 'abataceptAuto'].includes(chk.dataset.med)) renderMeds();
         updateDynamicViews();
       });
@@ -1421,7 +1444,7 @@
     // Patient/Donor Preview Table
     let ptTable = '';
     if (isAuto) {
-      ptTable = `<table class="doc-table">
+      ptTable = `<table class="doc-table" style="text-align:center;">
         <tr><td class="lbl" colspan="2" style="width:26%;">Name</td><td colspan="2"><strong>${escHtml(r.name)}</strong></td></tr>
         <tr><td class="lbl" colspan="2">Chart No.</td><td colspan="2">${escHtml(r.chartNo)}</td></tr>
         <tr><td class="lbl" colspan="2">Age</td><td colspan="2">${escHtml(r.age)}</td></tr>
@@ -1454,7 +1477,7 @@
         </tr>`;
       }).join('');
 
-      ptTable = `<table class="doc-table">
+      ptTable = `<table class="doc-table" style="text-align:center;">
         <tr><th colspan="2" style="width:24%;"></th><th colspan="2" style="width:38%;">Recipient</th><th colspan="2" style="width:38%;">${escHtml(d.label || 'Donor')}</th></tr>
         <tr><td class="lbl" colspan="2">Name</td><td colspan="2" style="text-align:center;"><strong>${escHtml(r.name)}</strong></td><td colspan="2" style="text-align:center;"><strong>${escHtml(d.name)}</strong></td></tr>
         <tr><td class="lbl" colspan="2">Chart number</td><td colspan="2" style="text-align:center;">${escHtml(r.chartNo)}</td><td colspan="2" style="text-align:center;">${escHtml(d.chartNo)}</td></tr>
@@ -1513,9 +1536,9 @@
       <div class="page-break-bar">第 2 頁</div>
       <h3 class="sec-title sec-page-break">(1) General measurement order</h3>
       <div class="order-line bold"># Diagnosis:</div>
-      <div class="order-line royal">${escHtml(state.diagnosis || '')}</div>
+      <div class="order-line royal indent">${escHtml(state.diagnosis || '')}</div>
       <div class="order-line bold" style="margin-top:6px;"># Comorbidity:</div>
-      <div class="order-line royal">${escHtml(state.comorbidity || 'Nil')}</div>
+      <div class="order-line royal indent">${escHtml(state.comorbidity || 'Nil')}</div>
       <div class="order-line bold" style="margin-top:6px;"># Status: <span class="royal-blue-date">${escHtml(state.status)}</span></div>
       <div class="order-line bold"># Allergy: <span class="royal-blue-date">${escHtml(state.allergy || 'Nil')}</span></div>
       <div class="order-line bold"># Vital signs, I/O, BW, AG, Diet: <span class="royal-blue-date">as ward routine</span></div>
@@ -1543,8 +1566,8 @@
 
       <div class="page-break-bar">第 3 頁</div>
       <h3 class="sec-title sec-page-break">${isAuto ? '(2) Conditioning regimen' : '(2) Conditioning and Acute GVHD prophylaxis order'}</h3>
-      <div class="order-line"># Height: ${a.height} cm, Actual BW: ${a.actualBW} kg, Actual BSA: ${a.actualBSA.toFixed(2)} m2, <span class="adj-red">Adjusted BW: ${a.adjBW.toFixed(1)} kg</span>, <span class="adj-red">Adjusted BSA: ${a.adjBSA.toFixed(2)} m2</span></div>
-      <div class="order-line muted">${basisNote}</div>
+      <div class="order-line" style="font-size:10pt;line-height:16pt;"># Height: ${a.height} cm, Actual BW: ${a.actualBW} kg, Actual BSA: ${a.actualBSA.toFixed(2)} m2, <span class="adj-red">Adjusted BW: ${a.adjBW.toFixed(1)} kg</span>, <span class="adj-red">Adjusted BSA: ${a.adjBSA.toFixed(2)} m2</span></div>
+      <div class="order-line muted" style="font-size:10pt;line-height:16pt;">${basisNote}</div>
       ${schedHtml}
       ${calc.conditioningOrders.map(o => {
         if (o.includes('\nPre-medication:\n')) {
@@ -1843,7 +1866,7 @@
     state.diagnosis = '';
     state.comorbidity = '';
     state.status = '';
-    state.allergy = '';
+    state.allergy = 'Nil';
     state.admissionDate = '';
     state.cd34Dose = '';
     state.vs = '';
@@ -2033,6 +2056,7 @@
       const derived = window.BMTCalc.deriveGvhdProphylaxis(state);
       if (derived) state.gvhdProphylaxis = derived;
     }
+    syncLetermovirDoseFromCni();
 
     renderAll();
 
@@ -2191,6 +2215,52 @@
     const modeLabel = parsed.source === 'html' ? 'HTML 表格格線' : (parsed.source === 'vertical' ? '逐行純文字' : 'Tab 分欄');
     showToast(`已透過「${modeLabel}」成功解析並填入 Candidate 資料！`);
   });
+
+  // --- 4-Step Tabs & Expand/Collapse Controls ---
+  function syncStepCardUi() {
+    document.querySelectorAll('[data-step-card]').forEach(card => {
+      const step = card.dataset.stepCard;
+      const collapsed = card.classList.contains('is-collapsed');
+      const toggleBtn = card.querySelector(`[data-step-toggle="${step}"]`);
+      if (toggleBtn) toggleBtn.textContent = collapsed ? '▸ 展開' : '▾ 收合';
+      const tabBtn = document.querySelector(`[data-step-tab="${step}"]`);
+      if (tabBtn) tabBtn.classList.toggle('active', !collapsed);
+    });
+  }
+
+  document.querySelectorAll('[data-step-tab]').forEach(tabBtn => {
+    tabBtn.addEventListener('click', () => {
+      const targetStep = tabBtn.dataset.stepTab;
+      document.querySelectorAll('[data-step-card]').forEach(card => {
+        card.classList.toggle('is-collapsed', card.dataset.stepCard !== targetStep);
+      });
+      syncStepCardUi();
+    });
+  });
+
+  document.querySelectorAll('[data-step-toggle]').forEach(toggleBtn => {
+    toggleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const step = toggleBtn.dataset.stepToggle;
+      const card = document.querySelector(`[data-step-card="${step}"]`);
+      if (card) card.classList.toggle('is-collapsed');
+      syncStepCardUi();
+    });
+  });
+
+  if ($('btnExpandAllSteps')) {
+    $('btnExpandAllSteps').addEventListener('click', () => {
+      document.querySelectorAll('[data-step-card]').forEach(card => card.classList.remove('is-collapsed'));
+      syncStepCardUi();
+    });
+  }
+  if ($('btnCollapseAllSteps')) {
+    $('btnCollapseAllSteps').addEventListener('click', () => {
+      document.querySelectorAll('[data-step-card]').forEach(card => card.classList.add('is-collapsed'));
+      syncStepCardUi();
+    });
+  }
+  syncStepCardUi();
 
   // Initial render
   renderAll();

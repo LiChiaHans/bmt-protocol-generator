@@ -882,7 +882,7 @@ body {
   border: 1px solid var(--border);
   border-top: none;
   border-radius: 0 0 var(--radius) var(--radius);
-  font-family: Calibri, "微軟正黑體", "Microsoft JhengHei", sans-serif;
+  font-family: Arial, "微軟正黑體", "Microsoft JhengHei", sans-serif;
   font-size: 12pt;
   line-height: 18pt;
   color: #111827;
@@ -1336,6 +1336,67 @@ body {
 [data-theme="dark"] .candidate-import-status {
   color: #99f6e4;
   border-color: rgba(45, 212, 191, 0.45);
+}
+
+/* 4-Step Tab Navigation & Collapsible Cards */
+.step-nav-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.step-nav-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.step-nav-btn {
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 6px 11px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.step-nav-btn:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+.step-nav-btn.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+.step-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.card.is-collapsed .card-body {
+  display: none;
+}
+.card.is-collapsed .card-header {
+  border-bottom: none;
+}
+.card-collapse-btn {
+  color: var(--text-muted);
+  border: 1px solid var(--border-light);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.card-collapse-btn:hover {
+  border-color: var(--primary);
+  color: var(--primary);
 }
 
 /* Print Mode: Print ONLY the A4 Protocol cleanly */

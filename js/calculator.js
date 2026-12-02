@@ -371,7 +371,7 @@ window.BMTCalc = (function () {
       //  3. "<num> mg" immediately followed by " in " unless preceded by "Micafungin " (Busulfan, Thiotepa, Endoxan, Mesna, Melphalan, CsA, Rituximab, BCNU, Bendamustine, Etoposide, Cytarabine)
       //  4. "<num>#" before BIDAC/TIDAC PO (Myfortic)
       //  5. "run <num> ml/hour" (Gemcitabine pump rate)
-      const doseRe = /(取\s+)(\d+(?:\.\d+)?\s*mg)\b|(Fludarabine\s+)(\d+(?:\.\d+)?\s*mg)\b|(?<!Micafungin\s)(\d+(?:\.\d+)?\s*mg)(?=\s+in\s+)|(\d+#)(?=\s+(?:BIDAC|TIDAC)\s+PO)|(run\s+)(\d+(?:\.\d+)?\s*ml\/hour)/g;
+      const doseRe = /(Fludarabine\s+)(\d+(?:\.\d+)?\s*mg)\b|(?<!Micafungin\s)(\d+(?:\.\d+)?\s*mg)(?=\s+in\s+)|(\d+(?:\.\d+)?\s*mg)(?=\s+(?:IV\s+(?:push|QD)|on\s+D[+-]?\d))|(Prograf\)\s+)(\d+(?:\.\d+)?\s*mg)\b|(\d+#)(?=\s+(?:BIDAC|TIDAC)\s+PO)|(run\s+)(\d+(?:\.\d+)?\s*ml\/hour)/g;
       let pLast = 0;
       let dm;
       while ((dm = doseRe.exec(seg)) !== null) {
@@ -380,15 +380,17 @@ window.BMTCalc = (function () {
           tokens.push({ text: dm[1], royalBlue: false });
           tokens.push({ text: dm[2], royalBlue: true });
         } else if (dm[3] !== undefined) {
-          tokens.push({ text: dm[3], royalBlue: false });
+          tokens.push({ text: dm[3], royalBlue: true });
+        } else if (dm[4] !== undefined) {
           tokens.push({ text: dm[4], royalBlue: true });
         } else if (dm[5] !== undefined) {
-          tokens.push({ text: dm[5], royalBlue: true });
-        } else if (dm[6] !== undefined) {
+          tokens.push({ text: dm[5], royalBlue: false });
           tokens.push({ text: dm[6], royalBlue: true });
         } else if (dm[7] !== undefined) {
-          tokens.push({ text: dm[7], royalBlue: false });
-          tokens.push({ text: dm[8], royalBlue: true });
+          tokens.push({ text: dm[7], royalBlue: true });
+        } else if (dm[8] !== undefined) {
+          tokens.push({ text: dm[8], royalBlue: false });
+          tokens.push({ text: dm[9], royalBlue: true });
         }
         pLast = dm.index + dm[0].length;
       }
@@ -631,7 +633,7 @@ window.BMTCalc = (function () {
           `  * Antiemetic prophylaxis (Kytril 1 amp IV ONCE) is necessary before and after TBI\n` +
           `  * Solu-medrol 40 mg IV before TBI ${D.tbi.freq} on ${dStr}\n` +
           `  * Keep BT < 38.5 celsius degree before send patient to TBI\n` +
-          `  * Keep Hb >= 11.0 gm/dl during TBI`
+          `  * Keep Hb >= 10.0 g/dl during TBI`
         );
         if ((D.tbi.preset === 'ntucc' || hasExtra) && admDate && admDate.getDay() !== 1) {
           alerts.push({ level: 'info', text: '癌醫 MAC TBI 提醒：癌症醫院一天照 2 Gy 共 6 天，通常安排星期一 (D-8) 入院，週一至週五 (D-8~D-4) 及隔週一 (D-1) 照射。' });
@@ -750,8 +752,8 @@ window.BMTCalc = (function () {
         scheduleRows.push({ name: 'rATG', days: new Set(days), group: 'gvhd' });
         const dStr = fmtDayRange(D.ratg.startD, D.ratg.endD, d0Date);
         const atgHeader = atg.allEqual
-          ? `# ATG (Thymoglobuline 25mg/vial) (${D.ratg.dose} mg/kg, total ${atg.totalMgKg} mg/kg) 取 ${atg.perDoseMg[0]} mg in ${dil} IF 12 hrs ${D.ratg.freq || 'QD'} on ${dStr}`
-          : `# ATG (Thymoglobuline 25mg/vial) (${D.ratg.dose} mg/kg, total ${atg.totalMgKg} mg/kg, 總劑量 ${atg.totalMg} mg) ${days.map((d, idx) => `取 ${atg.perDayMg[idx]} mg on ${fmtDayLabel(d)} (${fmtMD(dayDate(d))})`).join('，')} in ${dil} IF 12 hrs ${D.ratg.freq || 'QD'}`;
+          ? `# ATG (Thymoglobuline 25mg/vial) (${D.ratg.dose} mg/kg, total ${atg.totalMgKg} mg/kg) ${atg.perDoseMg[0]} mg in ${dil} IF 12 hrs ${D.ratg.freq || 'QD'} on ${dStr}`
+          : `# ATG (Thymoglobuline 25mg/vial) (${D.ratg.dose} mg/kg, total ${atg.totalMgKg} mg/kg, 總劑量 ${atg.totalMg} mg) ${days.map((d, idx) => `${atg.perDayMg[idx]} mg on ${fmtDayLabel(d)} (${fmtMD(dayDate(d))})`).join('，')} in ${dil} IF 12 hrs ${D.ratg.freq || 'QD'}`;
         conditioningOrders.push(
           `${atgHeader}\n` +
           `Pre-medication:\n` +
@@ -787,12 +789,12 @@ window.BMTCalc = (function () {
           const doseIv = roundTo(bw * (Number(D.tacrolimus.dose) || 0.03), 2);
           const dil = (D.tacrolimus.diluent || '').trim() || 'N/S 250ml';
           conditioningOrders.push(
-            `# Tacrolimus (${D.tacrolimus.dose} mg/kg/day) 取 ${doseIv} mg in ${dil} cIF since ${fmtDayLabel(startD)} (${fmtMD(dayDate(startD))}) (避免用PVC tubing，可以用玻璃瓶，不可與acyclovir/ganciclovir混合; Target level 5 to 15 ng/ml)`
+            `# Tacrolimus (${D.tacrolimus.dose} mg/kg/day) ${doseIv} mg in ${dil} cIF since ${fmtDayLabel(startD)} (${fmtMD(dayDate(startD))}) (避免用PVC tubing，可以用玻璃瓶，不可與acyclovir/ganciclovir混合; Target level 5 to 15 ng/ml)`
           );
         } else {
           const dosePo = mround(bw * (Number(D.tacrolimus.dose) || 0.06), 0.5);
           conditioningOrders.push(
-            `# Tacrolimus (Prograf) 取 ${dosePo} mg PO ${D.tacrolimus.freq || 'Q12H'} since ${fmtDayLabel(startD)} (${fmtMD(dayDate(startD))}) (Target level 5 to 15 ng/ml)`
+            `# Tacrolimus (Prograf) ${dosePo} mg PO ${D.tacrolimus.freq || 'Q12H'} since ${fmtDayLabel(startD)} (${fmtMD(dayDate(startD))}) (Target level 5 to 15 ng/ml)`
           );
         }
       }
@@ -818,7 +820,7 @@ window.BMTCalc = (function () {
         const dose15 = Math.round(bsa * 15);
         const dose10 = Math.round(bsa * 10);
         conditioningOrders.push(
-          `# MTX (15 mg/m2/day) 取 ${dose15} mg IV push on ${fmtDayLabel(d1)} (${fmtMD(dayDate(d1))}) (the first dose should be 24 hours apart from stem cell infusion), then (10 mg/m2/day) 取 ${dose10} mg IV QD on ${fmtDayLabel(d2)} (${fmtMD(dayDate(d2))}), ${fmtDayLabel(d3)} (${fmtMD(dayDate(d3))}), ${fmtDayLabel(d4)} (${fmtMD(dayDate(d4))}) (若幹細胞輸至D+1，則MTX皆延後一天打)\n` +
+          `# MTX (15 mg/m2/day) ${dose15} mg IV push on ${fmtDayLabel(d1)} (${fmtMD(dayDate(d1))}) (the first dose should be 24 hours apart from stem cell infusion), then (10 mg/m2/day) ${dose10} mg IV QD on ${fmtDayLabel(d2)} (${fmtMD(dayDate(d2))}), ${fmtDayLabel(d3)} (${fmtMD(dayDate(d3))}), ${fmtDayLabel(d4)} (${fmtMD(dayDate(d4))}) (若幹細胞輸至D+1，則MTX皆延後一天打)\n` +
           `# Leucovorin 15 mg IV Q6H x 4 doses for rescue, starting 12 hours after each MTX dose`
         );
       }
@@ -834,7 +836,7 @@ window.BMTCalc = (function () {
           `  * Antiemetic prophylaxis is necessary before and after TBI\n` +
           `  * Solu-medrol 40 mg IV before TBI ${D.tbi.freq || 'QD'} on ${dStr}\n` +
           `  * Keep BT < 38.5 celsius degree before send patient to TBI\n` +
-          `  * Keep Hb >= 11.0 gm/dl during TBI`
+          `  * Keep Hb >= 10.0 g/dl during TBI`
         );
         if ((D.tbi.preset === 'ntucc' || hasExtra) && admDate && admDate.getDay() !== 1) {
           alerts.push({ level: 'info', text: '癌醫 MAC TBI 提醒：癌症醫院一天照 2 Gy 共 6 天，通常安排星期一 (D-8) 入院，週一至週五 (D-8~D-4) 及隔週一 (D-1) 照射。' });
@@ -899,7 +901,7 @@ window.BMTCalc = (function () {
         cyDays.push(...pDays);
         const dose1 = mround(bw * (Number(D.preCy.dose) || 14.5), 10);
         const preDil = (D.preCy.diluent || '').trim() || 'N/S 100 ml';
-        cyParts.push(`> (${D.preCy.dose} mg/kg/day) 取 ${dose1} mg in ${preDil} IF 1 hour on ${fmtDayRange(D.preCy.startD, D.preCy.endD, d0Date)}`);
+        cyParts.push(`> (${D.preCy.dose} mg/kg/day) ${dose1} mg in ${preDil} IF 1 hour on ${fmtDayRange(D.preCy.startD, D.preCy.endD, d0Date)}`);
       }
       if (D.ptcy && D.ptcy.enabled) {
         const ptDays = rangeDays(D.ptcy.startD, D.ptcy.endD);
@@ -908,10 +910,10 @@ window.BMTCalc = (function () {
         const dose2 = mround(bw * (Number(D.ptcy.dose) || 40), 10);
         const ptDil = (D.ptcy.diluent || '').trim() || 'N/S 100 ml';
         const ptStr = fmtDayRange(D.ptcy.startD, D.ptcy.endD, d0Date);
-        cyParts.push(`> (${D.ptcy.dose} mg/kg/day) 取 ${dose2} mg in ${ptDil} IF 2.5 hours QD on ${ptStr}, the second day of cyclophosphamide is 24 hours apart of first day cyclophosphamide.`);
+        cyParts.push(`> (${D.ptcy.dose} mg/kg/day) ${dose2} mg in ${ptDil} IF 2.5 hours QD on ${ptStr}, the second day of cyclophosphamide is 24 hours apart of first day cyclophosphamide.`);
         scheduleRows.push({ name: 'Endoxan', days: new Set(cyDays), group: 'cond' });
         scheduleRows.push({ name: 'Mesna', days: new Set(ptDays), group: 'adj' });
-        conditioningOrders.push(`# Cyclophosphamide ${cyParts.join(', ')}`);
+        conditioningOrders.push(`# Cyclophosphamide\n   ${cyParts.join('\n   ')}`);
 
         const ptcyPerKg = Number(D.ptcy.dose) || 40;
         const mesnaPerKg = D.ptcy.mesnaPerKg !== undefined && D.ptcy.mesnaPerKg !== ''
@@ -940,7 +942,7 @@ window.BMTCalc = (function () {
         conditioningOrders.push(`# Check urine analysis on ${uaParts.join(', and ')}`);
       } else if (cyParts.length > 0) {
         scheduleRows.push({ name: 'Endoxan', days: new Set(cyDays), group: 'cond' });
-        conditioningOrders.push(`# Cyclophosphamide ${cyParts.join(', ')}`);
+        conditioningOrders.push(`# Cyclophosphamide\n   ${cyParts.join('\n   ')}`);
       }
 
       conditioningOrders.push('# Hydration with 2.5% G/S, daily volume as above table');
@@ -957,8 +959,8 @@ window.BMTCalc = (function () {
         const dStr = fmtDayRange(D.ratg.startD, D.ratg.endD, d0Date);
         scheduleRows.push({ name: 'rATG', days: new Set(days), group: 'gvhd' });
         const atgHeader = atg.allEqual
-          ? `# ATG (Thymoglobuline 25mg/vial) (${D.ratg.dose} mg/kg, total ${atg.totalMgKg} mg/kg) 取 ${atg.perDoseMg[0]} mg in ${dil} IF 12 hrs ${D.ratg.freq || 'QD'} on ${dStr}`
-          : `# ATG (Thymoglobuline 25mg/vial) (${D.ratg.dose} mg/kg, total ${atg.totalMgKg} mg/kg, 總劑量 ${atg.totalMg} mg) ${days.map((d, idx) => `取 ${atg.perDayMg[idx]} mg on ${fmtDayLabel(d)} (${fmtMD(dayDate(d))})`).join('，')} in ${dil} IF 12 hrs ${D.ratg.freq || 'QD'}`;
+          ? `# ATG (Thymoglobuline 25mg/vial) (${D.ratg.dose} mg/kg, total ${atg.totalMgKg} mg/kg) ${atg.perDoseMg[0]} mg in ${dil} IF 12 hrs ${D.ratg.freq || 'QD'} on ${dStr}`
+          : `# ATG (Thymoglobuline 25mg/vial) (${D.ratg.dose} mg/kg, total ${atg.totalMgKg} mg/kg, 總劑量 ${atg.totalMg} mg) ${days.map((d, idx) => `${atg.perDayMg[idx]} mg on ${fmtDayLabel(d)} (${fmtMD(dayDate(d))})`).join('，')} in ${dil} IF 12 hrs ${D.ratg.freq || 'QD'}`;
         conditioningOrders.push(
           `${atgHeader}\n` +
           `Pre-medication:\n` +
@@ -978,12 +980,12 @@ window.BMTCalc = (function () {
           const doseIv = roundTo(bw * (Number(D.tacrolimus.dose) || 0.03), 2);
           const dil = (D.tacrolimus.diluent || '').trim() || 'N/S 250ml';
           conditioningOrders.push(
-            `# Tacrolimus (${D.tacrolimus.dose} mg/kg/day) 取 ${doseIv} mg in ${dil} cIF since ${fmtDayLabel(startD)} PM (${fmtMD(dayDate(startD))}) (避免用PVC tubing，可以用玻璃瓶，不可與acyclovir/ganciclovir混合; Target level 5 to 15 ng/ml)`
+            `# Tacrolimus (${D.tacrolimus.dose} mg/kg/day) ${doseIv} mg in ${dil} cIF since ${fmtDayLabel(startD)} PM (${fmtMD(dayDate(startD))}) (避免用PVC tubing，可以用玻璃瓶，不可與acyclovir/ganciclovir混合; Target level 5 to 15 ng/ml)`
           );
         } else {
           const dosePo = mround(bw * (Number(D.tacrolimus.dose) || 0.06), 0.5);
           conditioningOrders.push(
-            `# Tacrolimus (Prograf) 取 ${dosePo} mg PO ${D.tacrolimus.freq || 'Q12H'} since ${fmtDayLabel(startD)} PM (${fmtMD(dayDate(startD))}) (Target level 5 to 15 ng/ml)`
+            `# Tacrolimus (Prograf) ${dosePo} mg PO ${D.tacrolimus.freq || 'Q12H'} since ${fmtDayLabel(startD)} PM (${fmtMD(dayDate(startD))}) (Target level 5 to 15 ng/ml)`
           );
         }
       }
@@ -997,7 +999,7 @@ window.BMTCalc = (function () {
         const dil = (D.csa.diluent || '').trim() || 'N/S 250ml';
         scheduleRows.push({ name: 'CsA', days: new Set(days), group: 'gvhd' });
         conditioningOrders.push(
-          `# Cyclosporine (${dosePerKg} mg/kg) 取 ${dose} mg in ${dil} IF 3 hours ${D.csa.freq || 'Q12H'} since ${fmtDayLabel(startD)} PM (${fmtMD(dayDate(startD))})`
+          `# Cyclosporine (${dosePerKg} mg/kg) ${dose} mg in ${dil} IF 3 hours ${D.csa.freq || 'Q12H'} since ${fmtDayLabel(startD)} PM (${fmtMD(dayDate(startD))})`
         );
         if (dosePerKg > 1.5 && (D.csa.freq === 'Q12H' || D.csa.freq === 'BID')) {
           alerts.push({ level: 'danger', text: 'CsA 劑量超出一般設定!! 請再次確認劑量。' });
@@ -1021,7 +1023,7 @@ window.BMTCalc = (function () {
         scheduleRows.push({ name: 'MTX', days: new Set([6]), group: 'gvhd' });
         scheduleRows.push({ name: 'Leucovorin', days: new Set([7]), group: 'adj' });
         conditioningOrders.push(
-          `# MTX (10 mg/m2/day) 取 ${dose10} mg IV push on D+6 (${fmtMD(dayDate(6))}) and D+11 (${fmtMD(dayDate(11))}) (若幹細胞輸D0+D1，MTX於D+7, D+12打)\n` +
+          `# MTX (10 mg/m2/day) ${dose10} mg IV push on D+6 (${fmtMD(dayDate(6))}) and D+11 (${fmtMD(dayDate(11))}) (若幹細胞輸D0+D1，MTX於D+7, D+12打)\n` +
           `# Leucovorin 15 mg IV Q6H x 4 doses for rescue, starting 12 hours after each MTX dose`
         );
       }
@@ -1054,7 +1056,7 @@ window.BMTCalc = (function () {
         const dil = (D.brentuximab.diluent || '').trim() || 'N/S 100 ml';
         scheduleRows.push({ name: 'Brentuximab', days: new Set([d]), group: 'cond' });
         conditioningOrders.push(
-          `# Brentuximab (50 mg/vial) (${D.brentuximab.dose} mg/kg，以實際體重計算，上限180 mg) 取 ${dose} mg in ${dil} IF 30 minutes on ${fmtDayLabel(d)} (${fmtMD(dayDate(d))})\n` +
+          `# Brentuximab (50 mg/vial) (${D.brentuximab.dose} mg/kg，以實際體重計算，上限180 mg) ${dose} mg in ${dil} IF 30 minutes on ${fmtDayLabel(d)} (${fmtMD(dayDate(d))})\n` +
           `  (泡法: 每瓶藥用10 ml distilled water沿瓶壁流下輕微搖晃溶解，勿劇烈搖晃起泡，最後全部打入${dil}，半小時滴完；No pre-medication is needed.)`
         );
       }
@@ -1071,7 +1073,7 @@ window.BMTCalc = (function () {
         const dil = (D.gemcitabine.diluent || '').trim() || 'N/S 500 ml';
         scheduleRows.push({ name: 'Gemcitabine', days: new Set(days), group: 'cond' });
         conditioningOrders.push(
-          `# Gemcitabine (200mg/vial, 自費) (${dosePerM2} mg/m2) 取 ${totalDose} mg in ${dil} (稀釋後total volume 500 ml) run ${pumpRate} ml/hour (total ${totalMin} min) via pump (fixed infusion rate 10 mg/m2/min) on ${fmtDayLabel(d1)}(${fmtMD(dayDate(d1))}) and ${fmtDayLabel(d2)}(${fmtMD(dayDate(d2))}).`
+          `# Gemcitabine (200mg/vial, 自費) (${dosePerM2} mg/m2) ${totalDose} mg in ${dil} (稀釋後total volume 500 ml) run ${pumpRate} ml/hour (total ${totalMin} min) via pump (fixed infusion rate 10 mg/m2/min) on ${fmtDayLabel(d1)}(${fmtMD(dayDate(d1))}) and ${fmtDayLabel(d2)}(${fmtMD(dayDate(d2))}).`
         );
       }
 
@@ -1087,7 +1089,7 @@ window.BMTCalc = (function () {
         const dil = (D.busulfanAuto.diluent || '').trim() || `N/S ${autoFluid} ml`;
         scheduleRows.push({ name: 'Busulfan', days: new Set(days), group: 'cond' });
         conditioningOrders.push(
-          `# Busulfan (${D.busulfanAuto.dose} ${D.busulfanAuto.unit}) (60 mg/10cc/amp) 取 ${dose} mg in ${dil} IF 3 hours QD on ${fmtDayRange(D.busulfanAuto.startD, D.busulfanAuto.endD, d0Date)} (should not be mixed with the other medicine during infusion; 避免使用acetaminophen, metronidazole)`
+          `# Busulfan (${D.busulfanAuto.dose} ${D.busulfanAuto.unit}) (60 mg/10cc/amp) ${dose} mg in ${dil} IF 3 hours QD on ${fmtDayRange(D.busulfanAuto.startD, D.busulfanAuto.endD, d0Date)} (should not be mixed with the other medicine during infusion; 避免使用acetaminophen, metronidazole)`
         );
         const buStart = Number(D.busulfanAuto.startD);
         const kStart = Math.max(admD, buStart - 1);
@@ -1276,7 +1278,7 @@ window.BMTCalc = (function () {
 
     if (mode !== 'auto' && state.meds.abatacept) {
       medOrders.push(
-        `# Abatacept (Orencia, 自費) (10 mg/kg，250 mg/vial，上限 1000 mg) 取 ${abDose} mg in ${abDiluent} IF over 60 minutes on D-1 (${fmtMD(dayDate(-1))}), D+5 (${fmtMD(dayDate(5))}), D+14 (${fmtMD(dayDate(14))}), D+28 (${fmtMD(dayDate(28))}) (aGVHD預防，併用CNI+MTX；注意監測CMV與EBV病毒量)`
+        `# Abatacept (Orencia, 自費) (10 mg/kg，250 mg/vial，上限 1000 mg) ${abDose} mg in ${abDiluent} IF over 60 minutes on D-1 (${fmtMD(dayDate(-1))}), D+5 (${fmtMD(dayDate(5))}), D+14 (${fmtMD(dayDate(14))}), D+28 (${fmtMD(dayDate(28))}) (aGVHD預防，併用CNI+MTX；注意監測CMV與EBV病毒量)`
       );
       alerts.push({
         level: 'info',
@@ -1335,18 +1337,15 @@ window.BMTCalc = (function () {
     const day4D = chemoStart + 3;
     const hasDay4 = chemoEnd >= day4D;
 
-    const emendLines = ['1. Aprepitant (Emend)'];
     if (ae.emendMode === 'IV') {
-      // IV 150mg Q3D: chemo day 1 QD (健保), chemo day 4 QD (自費 if >=4d), plus PTCy day 1 QD (健保)
-      emendLines.push(`> 150 mg IV QD (Q3D) on ${fmtDayLabel(chemoStart)} (${fmtMD(dayDate(chemoStart))}) (健保)`);
-      if (hasDay4) {
-        emendLines.push(`> 150 mg IV QD (Q3D) on ${fmtDayLabel(day4D)} (${fmtMD(dayDate(day4D))}) (自費)`);
-      }
-      if (hasPtcy) {
-        emendLines.push(`> 150 mg IV QD (Q3D) on ${fmtDayLabel(ptcyStartD)} (${fmtMD(dayDate(ptcyStartD))}) (健保)`);
-      }
+      // Single-line IV Aprepitant format: Aprepitant (Emend) 150 mg IV QD (Q3D) on D-7 (12/4), D-4 (12/7), D+3 (12/14) (健保)
+      const ivDates = [`${fmtDayLabel(chemoStart)} (${fmtMD(dayDate(chemoStart))})`];
+      if (hasDay4) ivDates.push(`${fmtDayLabel(day4D)} (${fmtMD(dayDate(day4D))})`);
+      if (hasPtcy) ivDates.push(`${fmtDayLabel(ptcyStartD)} (${fmtMD(dayDate(ptcyStartD))})`);
+      antiemeticOrders.push(`1. Aprepitant (Emend) 150 mg IV QD (Q3D) on ${ivDates.join(', ')} (健保)`);
     } else {
       // PO: first 3 days 125-80-80 (健保), followed by 125-125-125 (自費), plus 125-80-80 (健保) on PTCy
+      const emendLines = ['1. Aprepitant (Emend)'];
       emendLines.push(
         `> 125 mg PO QD on ${fmtDayLabel(chemoStart)} (${fmtMD(dayDate(chemoStart))}), then 80 mg PO QD on ${fmtDayLabel(chemoStart + 1)} ~ ${fmtDayLabel(chemoStart + 2)} (${fmtMD(dayDate(chemoStart + 1))} ~ ${fmtMD(dayDate(chemoStart + 2))}) (健保)`
       );
@@ -1359,8 +1358,8 @@ window.BMTCalc = (function () {
           `> 125 mg PO QD on ${fmtDayLabel(ptcyStartD)} (${fmtMD(dayDate(ptcyStartD))}), then 80 mg PO QD on ${fmtDayLabel(ptcyStartD + 1)} ~ ${fmtDayLabel(ptcyStartD + 2)} (${fmtMD(dayDate(ptcyStartD + 1))} ~ ${fmtMD(dayDate(ptcyStartD + 2))}) (健保)`
         );
       }
+      antiemeticOrders.push(emendLines.join('\n'));
     }
-    antiemeticOrders.push(emendLines.join('\n'));
 
     const s5ht3Name = ae.serotoninAgent === 'Aloxi'
       ? 'Palonosetron (Aloxi) 1 amp IV QOD before chemotherapy'
